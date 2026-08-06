@@ -12,6 +12,22 @@ func TestDisplayWidth(t *testing.T) {
 	if got := displayWidth("中文"); got != 4 {
 		t.Fatalf("displayWidth(中文) = %d, want 4", got)
 	}
+	// 全角字母/数字/标点按 2 宽（U+FF00 区）：6 个全角字符 = 12
+	if got := displayWidth("ＡＢ１２（）"); got != 12 {
+		t.Fatalf("displayWidth(全角) = %d, want 12", got)
+	}
+	// 混合：半角 + 全角
+	if got := displayWidth("a中"); got != 3 {
+		t.Fatalf("displayWidth(a中) = %d, want 3", got)
+	}
+	// emoji 按 2 宽
+	if got := displayWidth("😀"); got != 2 {
+		t.Fatalf("displayWidth(emoji) = %d, want 2", got)
+	}
+	// 拉丁扩展等普通字母仍按 1 宽（原 >0x2E7F 会误判）
+	if got := displayWidth("éñü"); got != 3 {
+		t.Fatalf("displayWidth(éñü) = %d, want 3", got)
+	}
 }
 
 func TestPad(t *testing.T) {
@@ -59,6 +75,20 @@ func TestRenderCompact(t *testing.T) {
 	}
 	if !strings.Contains(out, "a") || !strings.Contains(out, "cc") {
 		t.Fatal("compact 应含数据")
+	}
+}
+
+func TestRenderMDWideAlign(t *testing.T) {
+	// 全角字符出现时应按 2 宽，md 表头与分隔线列宽一致
+	rows := [][]string{{"名前", "Age"}, {"太郎", "30"}}
+	out := render(rows, "md")
+	// 列宽应为 4（全角 2 字 = 4）和 3（Age）
+	if !strings.Contains(out, "| 名前 | Age |") {
+		t.Fatalf("md 表头对齐异常:\n%s", out)
+	}
+	// 分隔线为 :---: 居中形式，且第二列宽度(4)对应 5 个 -
+	if !strings.Contains(out, "|:-----:") {
+		t.Fatalf("md 分隔线异常:\n%s", out)
 	}
 }
 

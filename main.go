@@ -1,4 +1,4 @@
-// go-table 是一个零依赖的命令行表格美化工具。
+// go-table 是命令行表格美化工具。
 // 从 CSV（-file）或标准输入读取数据，按列对齐渲染成整齐的表格，
 // 支持 markdown / 简单框线 / 紧凑三种风格。
 package main
@@ -55,17 +55,50 @@ func render(rows [][]string, style string) string {
 	return sb.String()
 }
 
-// displayWidth 计算字符串显示宽度（中文按 2 计）。
+// displayWidth 计算字符串显示宽度（CJK 及全角字符按 2 计）。
 func displayWidth(s string) int {
 	w := 0
 	for _, r := range s {
-		if r > 0x2E7F { // 粗略：CJK 及全角字符算 2
+		if isWide(r) {
 			w += 2
 		} else {
 			w++
 		}
 	}
 	return w
+}
+
+// isWide 判断字符是否应按双宽显示。
+// 覆盖：CJK 统一表意文字及扩展 A/B、全角及半角形（含全角字母/数字/标点，
+// 如 ０１２３ＡＢ（））、日文假名、韩文音节，以及常见 emoji（U+1F000 及以上）。
+func isWide(r rune) bool {
+	switch {
+	case r >= 0x1100 && r <= 0x115F: // 谚文兼容字母
+		return true
+	case r >= 0x2E80 && r <= 0x303E: // CJK 部首补充、康熙部首、表意描述符
+		return true
+	case r >= 0x3041 && r <= 0x33FF: // 日文假名、CJK 符号、全角及半角形
+		return true
+	case r >= 0x3400 && r <= 0x4DBF: // CJK 扩展 A
+		return true
+	case r >= 0x4E00 && r <= 0x9FFF: // CJK 统一表意文字
+		return true
+	case r >= 0xA000 && r <= 0xA4CF: // 彝文
+		return true
+	case r >= 0xAC00 && r <= 0xD7A3: // 韩文音节
+		return true
+	case r >= 0xF900 && r <= 0xFAFF: // CJK 兼容表意文字
+		return true
+	case r >= 0xFE30 && r <= 0xFE4F: // CJK 兼容形式
+		return true
+	case r >= 0xFF00 && r <= 0xFF60: // 全角及半角形（含全角字母/数字/标点）
+		return true
+	case r >= 0xFFE0 && r <= 0xFFE6: // 全角符号
+		return true
+	case r >= 0x1F000: // emoji 及补充平面常用区
+		return true
+	}
+	return false
 }
 
 // pad 右侧补空格到指定显示宽度。
@@ -106,14 +139,10 @@ func writeBox(sb *strings.Builder, rows [][]string, widths []int) {
 }
 
 func writeMD(sb *strings.Builder, rows [][]string, widths []int) {
-	line := func(r []string, isHeader bool) string {
+	line := func(r []string) string {
 		parts := make([]string, len(r))
 		for i, c := range r {
-			if isHeader {
-				parts[i] = " " + pad(c, widths[i]) + " "
-			} else {
-				parts[i] = " " + pad(c, widths[i]) + " "
-			}
+			parts[i] = " " + pad(c, widths[i]) + " "
 		}
 		return "|" + strings.Join(parts, "|") + "|"
 	}
@@ -124,12 +153,12 @@ func writeMD(sb *strings.Builder, rows [][]string, widths []int) {
 		}
 		return "|" + strings.Join(parts, "|") + "|"
 	}
-	sb.WriteString(line(rows[0], true))
+	sb.WriteString(line(rows[0]))
 	sb.WriteByte('\n')
 	sb.WriteString(align())
 	sb.WriteByte('\n')
 	for _, r := range rows[1:] {
-		sb.WriteString(line(r, false))
+		sb.WriteString(line(r))
 		sb.WriteByte('\n')
 	}
 }
